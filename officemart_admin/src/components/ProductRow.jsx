@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { categoryNames } from '../data/sample.js';
 
 function formatPrice(price) {
@@ -36,9 +37,13 @@ export default function ProductRow({ product, categoryMap, onDelete }) {
       </td>
       <td data-label="Thao tác">
         <div className="actions">
-          <button type="button" data-testid="edit-button" className="btn-sm">
+          <Link
+            to={`/products/${product.id}/edit`}
+            data-testid="edit-button"
+            className="btn-sm"
+          >
             Sửa
-          </button>
+          </Link>
           <button
             type="button"
             data-testid="delete-button"

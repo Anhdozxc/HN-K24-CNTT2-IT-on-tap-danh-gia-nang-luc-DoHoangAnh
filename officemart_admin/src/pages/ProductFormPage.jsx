@@ -1,23 +1,31 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import api from '../api/axiosClient.js';
+import { useToast } from '../context/ToastContext.jsx';
 
 const SKU_REGEX = /^[A-Z]{3}-\d{4}$/;
 
-export default function ProductFormPage() {
-  const navigate = useNavigate();
+const INITIAL_FORM = {
+  name: '',
+  sku: '',
+  category: '',
+  price: '',
+  stock: '0',
+  status: 'active',
+};
 
-  const [form, setForm] = useState({
-    name: '',
-    sku: '',
-    category: '',
-    price: '',
-    stock: '0',
-    status: 'active',
-  });
+export default function ProductFormPage() {
+  const { id } = useParams();
+  const isEdit = Boolean(id);
+  const navigate = useNavigate();
+  const { showToast } = useToast();
+
+  const [form, setForm] = useState(INITIAL_FORM);
   const [categories, setCategories] = useState([]);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
+  const [loadingProduct, setLoadingProduct] = useState(isEdit);
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -34,6 +42,59 @@ export default function ProductFormPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!id) {
+      setForm(INITIAL_FORM);
+      setErrors({});
+      setSubmitError('');
+      setLoadError('');
+      setLoadingProduct(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadProduct() {
+      setLoadingProduct(true);
+      setLoadError('');
+      try {
+        const res = await api.get(`/products/${id}`);
+        if (!cancelled) {
+          const p = res.data;
+          setForm({
+            name: p.name ?? '',
+            sku: p.sku ?? '',
+            category: p.category ?? '',
+            price: p.price != null ? String(p.price) : '',
+            stock: p.stock != null ? String(p.stock) : '0',
+            status: p.status ?? 'active',
+          });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          if (err.response?.status === 404) {
+            setLoadError(err.response?.data?.message || 'Không tìm thấy sản phẩm');
+          } else {
+            setLoadError(
+              err.response?.data?.message ||
+                err.message ||
+                'Không thể tải thông tin sản phẩm',
+            );
+          }
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingProduct(false);
+        }
+      }
+    }
+
+    loadProduct();
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -91,15 +152,23 @@ export default function ProductFormPage() {
     setSubmitError('');
     setSaving(true);
 
+    const payload = {
+      name: form.name.trim(),
+      sku: form.sku,
+      category: form.category,
+      price: Number(form.price),
+      stock: Number(form.stock),
+      status: form.status,
+    };
+
     try {
-      await api.post('/products', {
-        name: form.name.trim(),
-        sku: form.sku,
-        category: form.category,
-        price: Number(form.price),
-        stock: Number(form.stock),
-        status: form.status,
-      });
+      if (isEdit) {
+        await api.put(`/products/${id}`, payload);
+        showToast('Đã cập nhật sản phẩm');
+      } else {
+        await api.post('/products', payload);
+        showToast('Đã thêm sản phẩm');
+      }
       navigate('/products');
     } catch (err) {
       const status = err.response?.status;
@@ -108,6 +177,8 @@ export default function ProductFormPage() {
         setErrors({
           [data?.field || 'sku']: data?.message || 'Dữ liệu không hợp lệ',
         });
+      } else if (status === 404) {
+        setSubmitError(data?.message || 'Không tìm thấy sản phẩm');
       } else {
         setSubmitError(data?.message || err.message || 'Không thể lưu sản phẩm');
       }
@@ -115,10 +186,29 @@ export default function ProductFormPage() {
     }
   }
 
+  if (loadingProduct) {
+    return (
+      <div data-testid="loading" className="box">
+        Đang tải dữ liệu...
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div data-testid="error-message" className="box error-box">
+        <p>{loadError}</p>
+        <Link to="/products" className="btn-sm">
+          Quay lại danh sách
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="form-card">
       <div className="page-header">
-        <h1>Thêm sản phẩm</h1>
+        <h1>{isEdit ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}</h1>
         <Link to="/products" className="btn-sm">
           Quay lại
         </Link>
